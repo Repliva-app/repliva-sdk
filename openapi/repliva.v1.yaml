@@ -1,0 +1,607 @@
+openapi: 3.1.0
+info:
+  title: Repliva API
+  version: "1.0.0"
+  summary: Read contacts and conversations, and send messages, from your own systems.
+  description: |
+    The Repliva REST API (v1). Every request needs a workspace API key,
+    created in Repliva → Settings → API and sent as
+    `Authorization: Bearer rpx_live_…`. Keep keys on your server.
+
+    **Rate limit.** Each key may make 120 requests a minute. Beyond that the
+    API answers `429` until the next minute starts.
+
+    **Paging.** Lists are sorted newest first. Each answer has a `nextCursor`;
+    pass it back as `cursor` to get the next page. It is `null` on the last
+    page. Cursors are opaque.
+
+    **Errors.** Failed requests answer with a JSON body `{ "error": "…" }`
+    and, for invalid input, the validation `issues`.
+
+    **Webhooks.** Repliva can POST events to your HTTPS endpoint. They are
+    listed under `webhooks` below. Each delivery is signed:
+    `x-repliva-signature: sha256=<hex HMAC-SHA256(secret, "{x-repliva-timestamp}.{raw body}")>`,
+    with the endpoint's `whsec_…` secret. Check it against the raw body, and
+    reject deliveries older than a few minutes (`verifyWebhook` in
+    `@repliva/node` does both).
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: https://repliva.app
+security:
+  - apiKey: []
+tags:
+  - name: Contacts
+  - name: Conversations
+  - name: Messages
+paths:
+  /api/v1/contacts:
+    get:
+      tags: [Contacts]
+      operationId: listContacts
+      summary: List contacts
+      description: The most recently seen contacts first.
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: A page of contacts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [contacts, nextCursor]
+                properties:
+                  contacts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Contact"
+                  nextCursor:
+                    $ref: "#/components/schemas/NextCursor"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/v1/conversations:
+    get:
+      tags: [Conversations]
+      operationId: listConversations
+      summary: List conversations
+      description: The most recently active conversations first.
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: A page of conversations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversations, nextCursor]
+                properties:
+                  conversations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Conversation"
+                  nextCursor:
+                    $ref: "#/components/schemas/NextCursor"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/v1/conversations/{id}/messages:
+    get:
+      tags: [Conversations]
+      operationId: listConversationMessages
+      summary: List a conversation's messages
+      description: >-
+        The newest messages first. Internal notes and system events are left
+        out.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The conversation's id.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: A page of messages.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages, nextCursor]
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Message"
+                  nextCursor:
+                    $ref: "#/components/schemas/NextCursor"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/v1/messages:
+    post:
+      tags: [Messages]
+      operationId: sendMessage
+      summary: Send a message
+      description: >-
+        Sends a message into an existing conversation, on the channel the
+        contact wrote from. Only contacts who have written first can be
+        messaged, and never one who opted out. The message is queued and sent
+        shortly after; its delivery shows up as a `message.sent` webhook.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversationId, text]
+              properties:
+                conversationId:
+                  type: string
+                  format: uuid
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+                  description: Leading and trailing spaces are trimmed.
+            example:
+              conversationId: 5b0c8c52-6f1e-4c0b-9d43-2f7e1a6b9c10
+              text: Your order has shipped and will arrive tomorrow.
+      responses:
+        "200":
+          description: The message was queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: object
+                    required: [id, status]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                        const: queued
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The contact has opted out of messages.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: This contact has opted out of messages.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+webhooks:
+  message.received:
+    post:
+      operationId: onMessageReceived
+      summary: A contact sent a message
+      parameters:
+        - $ref: "#/components/parameters/webhookSignature"
+        - $ref: "#/components/parameters/webhookTimestamp"
+        - $ref: "#/components/parameters/webhookEvent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageReceivedEvent"
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookAccepted"
+  message.sent:
+    post:
+      operationId: onMessageSent
+      summary: An agent, teammate or the API sent a message to a contact
+      parameters:
+        - $ref: "#/components/parameters/webhookSignature"
+        - $ref: "#/components/parameters/webhookTimestamp"
+        - $ref: "#/components/parameters/webhookEvent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageSentEvent"
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookAccepted"
+  conversation.handoff:
+    post:
+      operationId: onConversationHandoff
+      summary: A conversation was handed to the team
+      parameters:
+        - $ref: "#/components/parameters/webhookSignature"
+        - $ref: "#/components/parameters/webhookTimestamp"
+        - $ref: "#/components/parameters/webhookEvent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationHandoffEvent"
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookAccepted"
+  appointment.booked:
+    post:
+      operationId: onAppointmentBooked
+      summary: An agent booked an appointment
+      parameters:
+        - $ref: "#/components/parameters/webhookSignature"
+        - $ref: "#/components/parameters/webhookTimestamp"
+        - $ref: "#/components/parameters/webhookEvent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentBookedEvent"
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookAccepted"
+components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: rpx_live_…
+      description: "A workspace API key, sent as `Authorization: Bearer rpx_live_…`."
+  parameters:
+    limit:
+      name: limit
+      in: query
+      description: How many items to return.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    cursor:
+      name: cursor
+      in: query
+      description: The `nextCursor` of the previous page.
+      schema:
+        type: string
+    webhookSignature:
+      name: x-repliva-signature
+      in: header
+      required: true
+      description: >-
+        `sha256=` and the hex HMAC-SHA256 of `{x-repliva-timestamp}.{raw body}`
+        with the endpoint's secret.
+      schema:
+        type: string
+        pattern: ^sha256=[0-9a-f]{64}$
+    webhookTimestamp:
+      name: x-repliva-timestamp
+      in: header
+      required: true
+      description: When the delivery was signed, in unix seconds.
+      schema:
+        type: string
+        pattern: ^[0-9]+$
+    webhookEvent:
+      name: x-repliva-event
+      in: header
+      required: true
+      description: The event name, as in the body's `event`.
+      schema:
+        $ref: "#/components/schemas/WebhookEventType"
+  responses:
+    BadRequest:
+      description: The request is invalid, or the cursor is.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Invalid request
+            issues:
+              - code: too_small
+                path: [text]
+                message: Too small
+    Unauthorized:
+      description: The API key is missing, malformed, revoked or unknown.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: That API key is not valid.
+    NotFound:
+      description: No such conversation in this workspace.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Conversation not found.
+    RateLimited:
+      description: >-
+        More than 120 requests this minute with this key. Retry when the next
+        minute starts.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying, when sent.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Too many requests. Try again in a minute.
+    WebhookAccepted:
+      description: >-
+        Answer with any 2xx within 8 seconds. Other answers and timeouts are
+        recorded as failed deliveries; redirects are not followed.
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: What went wrong, in plain words.
+        issues:
+          type: array
+          description: Validation details, for invalid requests.
+          items:
+            type: object
+    NextCursor:
+      type: [string, "null"]
+      description: Pass as `cursor` for the next page; `null` on the last page.
+    Contact:
+      type: object
+      required: [id, name, phone, language, tags, facts, optedOut, lastSeenAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: May be empty when the contact has not given one.
+        phone:
+          type: [string, "null"]
+          description: E.164, when the channel provides one.
+        language:
+          type: [string, "null"]
+          description: The language the contact writes in, e.g. `fr`.
+        tags:
+          type: array
+          items:
+            type: string
+        facts:
+          type: array
+          description: Things the agents learned about the contact.
+          items:
+            type: object
+            required: [label, value]
+            properties:
+              label:
+                type: string
+              value:
+                type: string
+        optedOut:
+          type: boolean
+          description: The contact asked not to be messaged.
+        lastSeenAt:
+          type: string
+          format: date-time
+    Conversation:
+      type: object
+      required:
+        - id
+        - status
+        - handler
+        - needsAttention
+        - intent
+        - lastMessageAt
+        - lastMessagePreview
+        - contactId
+        - contactName
+        - contactPhone
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [open, waiting, resolved]
+        handler:
+          type: string
+          enum: [ai, human, unassigned]
+          description: Who is answering the conversation.
+        needsAttention:
+          type: boolean
+          description: Flagged for the team, e.g. after a handoff.
+        intent:
+          type: [string, "null"]
+        lastMessageAt:
+          type: string
+          format: date-time
+        lastMessagePreview:
+          type: string
+        contactId:
+          type: string
+          format: uuid
+        contactName:
+          type: string
+        contactPhone:
+          type: [string, "null"]
+    Message:
+      type: object
+      required: [id, author, authorName, text, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          type: string
+          enum: [contact, ai, human]
+          description: The contact, an AI agent, or a teammate (or the API).
+        authorName:
+          type: [string, "null"]
+        text:
+          type: string
+        status:
+          description: Delivery status of outgoing messages; `null` for incoming ones.
+          oneOf:
+            - type: string
+              enum: [queued, sent, delivered, read, failed]
+            - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+    WebhookEventType:
+      type: string
+      enum:
+        - message.received
+        - message.sent
+        - conversation.handoff
+        - appointment.booked
+    WebhookContact:
+      type: object
+      required: [id, name, phone]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        phone:
+          type: [string, "null"]
+    MessageReceivedEvent:
+      type: object
+      required: [event, createdAt, data]
+      properties:
+        event:
+          const: message.received
+        createdAt:
+          type: string
+          format: date-time
+        data:
+          type: object
+          required: [conversationId, messageId, contact, text, media]
+          properties:
+            conversationId:
+              type: string
+              format: uuid
+            messageId:
+              type: string
+              format: uuid
+            contact:
+              $ref: "#/components/schemas/WebhookContact"
+            text:
+              type: string
+              description: The message, or what a voice note or picture says once read.
+            media:
+              oneOf:
+                - type: object
+                  required: [kind, mime]
+                  properties:
+                    kind:
+                      type: string
+                      enum: [image, audio, video, document]
+                    mime:
+                      type: string
+                - type: "null"
+    MessageSentEvent:
+      type: object
+      required: [event, createdAt, data]
+      properties:
+        event:
+          const: message.sent
+        createdAt:
+          type: string
+          format: date-time
+        data:
+          type: object
+          required: [conversationId, messageId, author, authorName, contact, text]
+          properties:
+            conversationId:
+              type: string
+              format: uuid
+            messageId:
+              type: string
+              format: uuid
+            author:
+              type: string
+              enum: [ai, human, system]
+            authorName:
+              type: [string, "null"]
+            contact:
+              $ref: "#/components/schemas/WebhookContact"
+            text:
+              type: string
+    ConversationHandoffEvent:
+      type: object
+      required: [event, createdAt, data]
+      properties:
+        event:
+          const: conversation.handoff
+        createdAt:
+          type: string
+          format: date-time
+        data:
+          type: object
+          required: [conversationId, reason]
+          properties:
+            conversationId:
+              type: string
+              format: uuid
+            reason:
+              type: string
+              description: Why the conversation was handed to the team.
+    AppointmentBookedEvent:
+      type: object
+      required: [event, createdAt, data]
+      properties:
+        event:
+          const: appointment.booked
+        createdAt:
+          type: string
+          format: date-time
+        data:
+          type: object
+          required: [conversationId, contact, startsAt]
+          properties:
+            conversationId:
+              type: string
+              format: uuid
+            contact:
+              $ref: "#/components/schemas/WebhookContact"
+            startsAt:
+              type: string
+              format: date-time

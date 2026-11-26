@@ -1,0 +1,71 @@
+{
+  "name": "@repliva/react",
+  "version": "0.1.0",
+  "description": "React component and hook for the Repliva AI chat widget. Works in the Next.js App Router.",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "repliva-source": "./src/index.ts",
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "keywords": [
+    "repliva",
+    "react",
+    "nextjs",
+    "chat",
+    "widget",
+    "live-chat"
+  ],
+  "homepage": "https://repliva.app/en/docs/platforms/nextjs",
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@repliva/widget": "workspace:^"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "happy-dom": "^20.0.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5",
+    "vitest": "^5.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Repliva-app/repliva-sdk.git",
+    "directory": "packages/react"
+  },
+  "bugs": {
+    "url": "https://github.com/Repliva-app/repliva-sdk/issues"
+  }
+}

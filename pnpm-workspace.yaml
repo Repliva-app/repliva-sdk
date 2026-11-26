@@ -1,0 +1,5 @@
+packages:
+  - packages/*
+  - openapi
+allowBuilds:
+  esbuild: false

@@ -1,0 +1,20 @@
+{
+  "name": "@repliva/openapi",
+  "version": "1.0.0",
+  "description": "OpenAPI 3.1 description of the Repliva REST API (v1) and its webhooks.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./repliva.v1.yaml": "./repliva.v1.yaml",
+    "./repliva.v1.json": "./repliva.v1.json"
+  },
+  "scripts": {
+    "build": "node build.mjs && biome format --write repliva.v1.json",
+    "test": "node build.mjs --check"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.4.2",
+    "yaml": "^2.8.0"
+  }
+}

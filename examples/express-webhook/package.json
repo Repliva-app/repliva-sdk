@@ -1,0 +1,12 @@
+{
+  "name": "repliva-example-express-webhook",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js"
+  },
+  "dependencies": {
+    "@repliva/node": "^0.1.0",
+    "express": "^5.1.0"
+  }
+}

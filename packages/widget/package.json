@@ -1,0 +1,60 @@
+{
+  "name": "@repliva/widget",
+  "version": "0.1.0",
+  "description": "Load and control the Repliva AI chat widget from any JavaScript app.",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "repliva-source": "./src/index.ts",
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "keywords": [
+    "repliva",
+    "chat",
+    "widget",
+    "live-chat",
+    "ai"
+  ],
+  "homepage": "https://repliva.app/en/docs/platforms/javascript",
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "happy-dom": "^20.0.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5",
+    "vitest": "^5.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Repliva-app/repliva-sdk.git",
+    "directory": "packages/widget"
+  },
+  "bugs": {
+    "url": "https://github.com/Repliva-app/repliva-sdk/issues"
+  }
+}
